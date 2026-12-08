@@ -131,6 +131,9 @@
     font-size: 16px;
     line-height: 1;
   }
+  :global(.shell.density-dense) .sidebar-bucket { min-height: 22px; padding: 1px 6px 0 4px; }
+  :global(.shell.density-dense) .sidebar-bucket-toggle { min-height: 20px; }
+  :global(.shell.density-dense) .sidebar-bucket-actions button { width: 20px; height: 20px; font-size: 14px; }
   .sidebar-bucket-actions button:hover { color: var(--text); background: var(--surface); }
   .sidebar-bucket-actions button:disabled {
     opacity: 0.35;

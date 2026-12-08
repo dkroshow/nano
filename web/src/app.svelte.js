@@ -70,9 +70,14 @@ function recordRegistryDiagnostics(sessions) {
 
 // Row density, shared by the compact rail and the expanded table so a row is
 // the same height in both. Persisted: it is a standing preference about how
-// much of the catalog fits on screen, not per-visit UI state.
+// much of the catalog fits on screen, not per-visit UI state. The toggle steps
+// through these in order; 'dense' is two lines per thread with tighter chrome.
 const DENSITY_KEY = 'nano.density'
-const DENSITIES = ['full', 'compact']
+const DENSITIES = ['full', 'compact', 'dense']
+
+export function nextDensity(density) {
+  return DENSITIES[(DENSITIES.indexOf(density) + 1) % DENSITIES.length]
+}
 
 function storedDensity() {
   try {
@@ -84,7 +89,7 @@ function storedDensity() {
 }
 
 export function toggleDensity() {
-  app.density = app.density === 'full' ? 'compact' : 'full'
+  app.density = nextDensity(app.density)
   try {
     localStorage.setItem(DENSITY_KEY, app.density)
   } catch {

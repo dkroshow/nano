@@ -81,6 +81,43 @@ code, pre, .mono { font-family: var(--mono); font-size: var(--mono-size); }
 .thread-reference-error button { flex: none; }
 .shell.density-compact { --row-h: 48px; }
 .shell.density-compact .t-sub, .shell.density-compact .xc-sub { display: none; }
+/* Dense: two lines per thread, and the bands above the list pulled in. Line
+   one is the name; line two is project, model and effort, with the subagent
+   count at its end. The working-directory line dissolves into the grid so its
+   path and pill share line two with the model. Every rule is scoped here so
+   full and compact are untouched. */
+.shell.density-dense { --row-h: 42px; }
+.shell.density-dense .t-main, .shell.density-dense .xc-title {
+  display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
+  column-gap: 6px; align-items: center; align-content: center;
+}
+.shell.density-dense .t-title, .shell.density-dense .xc-line { grid-column: 1 / -1; }
+.shell.density-dense .t-cwd-line, .shell.density-dense .xc-cwd-line { display: contents; }
+.shell.density-dense .t-cwd, .shell.density-dense .xc-cwd { grid-area: 2 / 1; }
+.shell.density-dense .t-sub, .shell.density-dense .xc-sub { grid-area: 2 / 2; }
+.shell.density-dense .t-sub::before, .shell.density-dense .xc-sub::before { content: '· '; }
+.shell.density-dense .t-main .worker-summary, .shell.density-dense .xc-title .worker-summary {
+  grid-area: 2 / 3; padding: 0 4px; line-height: 1.25;
+}
+.shell.density-dense .worker-caret { margin-right: 2px; }
+.shell.density-dense .t-age { font-size: 11px; font-weight: 600; }
+.shell.density-dense .side-brand { height: 36px; padding: 6px 12px; }
+.shell.density-dense .usage-strip { padding: 4px 12px 5px; gap: 1px; }
+.shell.density-dense .usage-row { line-height: 1.35; }
+.shell.density-dense .side-head { height: 30px; }
+.shell.density-dense .side-expand { padding: 7px 12px 5px; }
+.shell.density-dense .side-sort { gap: 4px; padding: 4px 8px 0; }
+.shell.density-dense .sort-btn { padding: 1px 7px; font-size: 10.5px; gap: 4px; }
+/* Without the two decorative glyphs the four buttons fit one line at the
+   default rail width; Agents keeps its caret, which shows its state. */
+.shell.density-dense [data-testid="sort-toggle"] .sort-btn-glyph,
+.shell.density-dense .global-mail-btn .sort-btn-glyph { display: none; }
+.shell.density-dense .side-chips { padding: 4px 8px 0; }
+.shell.density-dense .thread-list { padding: 4px; }
+.shell.density-dense .sidebar-section-label { padding: 4px 8px 1px; }
+.shell.density-dense .sidebar-section-divider { margin: 3px 8px; }
+.shell.density-dense .side-spawn { padding: 6px 8px; }
+.shell.density-dense .new-win-btn { padding: 4px; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .main > .xdetail { flex: 1; }
 .session { flex: 1; min-height: 0; display: flex; flex-direction: column; }

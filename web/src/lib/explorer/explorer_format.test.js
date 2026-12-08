@@ -198,6 +198,14 @@ describe('compact subagent summary', () => {
     expect(workerSummaryText({ current: 0, historical: 0, working: 0 })).toBeNull()
   })
 
+  // The operator, 2026-12-08: dense rows still show how many subagents and whether
+  // they are working, in far less space; a row with none current shows nothing.
+  it('shrinks to a count, or working/current, in the dense layout', () => {
+    expect(workerSummaryText({ current: 5, historical: 3, working: 0 }, true)).toBe('5')
+    expect(workerSummaryText({ current: 5, historical: 3, working: 2 }, true)).toBe('2/5')
+    expect(workerSummaryText({ current: 0, historical: 21, working: 0 }, true)).toBeNull()
+  })
+
   it('uses neutral agents wording in both background-disclosure strings', () => {
     expect(appSource).toContain('Background agents')
     expect(appSource).toContain('Background agents are folded.')

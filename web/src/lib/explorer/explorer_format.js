@@ -177,10 +177,17 @@ const NANO_DOT_TITLES = {
 // One compact roll-up for both catalog surfaces. Current descendants are the
 // group the caret reveals; historical descendants remain a secondary lazy
 // action; working is a row-local subset of the current group.
-export function workerSummaryText(counts) {
+// Dense rows carry only the count: current subagents, or working/current
+// while any work, and nothing for a row whose subagents have all finished
+// (the Agents button still opens those). The full wording is the tooltip.
+export function workerSummaryText(counts, dense = false) {
   const current = Number(counts?.current ?? 0)
   const historical = Number(counts?.historical ?? 0)
   const working = Number(counts?.working ?? 0)
+  if (dense) {
+    if (current === 0) return null
+    return working > 0 ? `${working}/${current}` : `${current}`
+  }
   if (current + historical === 0) return null
   return `subagents: ${current} (${historical}) · ${working} working`
 }

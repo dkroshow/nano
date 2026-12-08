@@ -4,7 +4,7 @@
   import TreeBranch from './TreeBranch.svelte'
   import { toggleWorkerGroup } from './worker_disclosure.svelte.js'
   import SubagentHistoryRow from './SubagentHistoryRow.svelte'
-  import { openSession, openThread } from '../../app.svelte.js'
+  import { app, openSession, openThread } from '../../app.svelte.js'
   import { isActiveCatalogThread } from '../../panes.svelte.js'
   import { createNameEditor } from './name_editor.svelte.js'
   import WorkingTimer from './WorkingTimer.svelte'
@@ -28,11 +28,13 @@
   // a row (the operator 2026-07-29). Placement differs — the table has no age slot to
   // borrow, so the elapsed rides the title line beside the other row badges.
   const live = $derived(workingIndicator(item))
-  const workerSummary = $derived(workerSummaryText({
+  const workerCounts = $derived({
     current: item.currentSubagentCount,
     historical: item.historicalAgentCount,
     working: item.workingSubagentCount,
-  }))
+  })
+  const workerSummary = $derived(workerSummaryText(workerCounts, app.density === 'dense'))
+  const workerDetail = $derived(workerSummaryText(workerCounts))
   const workerParent = $derived(item.invokerNativeThreadId ?? item.invokerHostedThreadId ?? item.parentNativeId)
   const editor = createNameEditor()
 
@@ -160,11 +162,11 @@
           type="button"
           aria-expanded={item.workersExpanded}
           aria-label="{item.workersExpanded ? 'Hide' : 'Show'} subagents of {m.label.text}"
-          title="{item.workersExpanded ? 'Hide' : 'Show'} current subagents"
+          title="{item.workersExpanded ? 'Hide' : 'Show'} current subagents — {workerDetail}"
           onclick={toggleWorkers}
         ><span class="worker-caret" aria-hidden="true">{item.workersExpanded ? '▾' : '▸'}</span>{workerSummary}</button>
       {:else if workerSummary}
-        <span class="worker-summary" class:active={item.workingSubagentCount > 0}>{workerSummary}</span>
+        <span class="worker-summary" class:active={item.workingSubagentCount > 0} title={workerDetail}>{workerSummary}</span>
       {/if}
     </span>
     {#if subtitle}<span class="xc-sub">{subtitle}</span>{/if}

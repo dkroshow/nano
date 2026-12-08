@@ -1,5 +1,5 @@
 <script>
-  import { openSidebarRow } from '../../app.svelte.js'
+  import { app, openSidebarRow } from '../../app.svelte.js'
   import { isActiveCatalogThread, isActiveSession } from '../../panes.svelte.js'
   import { cwdTail, labelIsFallback, sidebarAge, sidebarAgeClass, workerSummaryText } from './explorer_format.js'
   import { openQuickDetail } from './quick_detail.svelte.js'
@@ -39,11 +39,13 @@
   // The worker roll-up lives on the working-directory line, never on the title
   // line: at rail width a pill ahead of the title pushes the name out of view,
   // and the name is what the rail is scanned for.
-  const workerSummary = $derived(workerSummaryText({
+  const workerCounts = $derived({
     current: row.currentSubagentCount,
     historical: row.historicalAgentCount,
     working: row.workingSubagentCount,
-  }))
+  })
+  const workerSummary = $derived(workerSummaryText(workerCounts, app.density === 'dense'))
+  const workerDetail = $derived(workerSummaryText(workerCounts))
   const onStage = $derived(
     (click.sessionId && isActiveSession(click.sessionId)) ||
     (click.catalogId && isActiveCatalogThread(click.catalogId)),
@@ -136,13 +138,13 @@
           type="button"
           aria-expanded={row.workersExpanded}
           aria-label="{row.workersExpanded ? 'Hide' : 'Show'} subagents of {row.title}"
-          title="{row.workersExpanded ? 'Hide' : 'Show'} current subagents"
+          title="{row.workersExpanded ? 'Hide' : 'Show'} current subagents — {workerDetail}"
           onclick={toggleWorkers}
         ><span class="worker-caret" aria-hidden="true">{row.workersExpanded ? '▾' : '▸'}</span>{workerSummary}</button>
       {:else if workerSummary}
         <!-- Counted but not here to open: the roll-up spans the whole fetched
              window, so these workers are outside the rail's current rows. -->
-        <span class="worker-summary" class:active={row.workingSubagentCount > 0}>{workerSummary}</span>
+        <span class="worker-summary" class:active={row.workingSubagentCount > 0} title={workerDetail}>{workerSummary}</span>
       {/if}
     </span>
     <span class="t-sub">{row.subtitle}</span>

@@ -7,6 +7,7 @@
     closeSidebar,
     closeThreadExplorer,
     hiddenThreadRefs,
+    nextDensity,
     recoverThreadReference,
     startPolling,
     startThreadReferenceNavigation,
@@ -170,6 +171,7 @@
   // the button names the column it is following and the next press returns to
   // the first mode ((-1 + 1) % n === 0).
   const sortModeIndex = $derived(SORT_MODES.findIndex((m) => m.id === explorer.view.sort))
+  const followingDensity = $derived(nextDensity(app.density))
   const sortLabel = $derived(SORT_MODES[sortModeIndex]?.label ?? explorer.view.sort)
   const nextSortMode = $derived(SORT_MODES[(sortModeIndex + 1) % SORT_MODES.length])
   // The session registry is a post-boot gap filler, not a second cold-boot
@@ -514,12 +516,11 @@
       <button
         class="density-toggle"
         data-testid="toggle-density"
-        aria-pressed={app.density === 'compact'}
-        title={app.density === 'compact' ? 'Show more per row' : 'Fit more rows'}
-        aria-label={app.density === 'compact' ? 'Switch to full rows' : 'Switch to compact rows'}
+        title="Row density: {app.density} — click for {followingDensity}"
+        aria-label="Row density {app.density}. Switch to {followingDensity}"
         onclick={toggleDensity}
       >
-        {app.density === 'compact' ? 'compact' : 'full'}
+        {app.density}
       </button>
     </div>
 
