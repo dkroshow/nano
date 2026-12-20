@@ -456,4 +456,38 @@ func TestLocalSecuritySetupRequiresLoopbackAndSameOrigin(t *testing.T) {
 	if err != nil || !valid {
 		t.Fatalf("configured password valid = %v, err %v", valid, err)
 	}
+
+	// Once a password is set, a local change needs it too: the local listener
+	// is open to every agent, and a change without it would hand them the
+	// password that confirms the operator.
+	localChange := func(current string) *httptest.ResponseRecorder {
+		values := url.Values{
+			"password":         {"another strong remote password"},
+			"confirm_password": {"another strong remote password"},
+		}
+		if current != "" {
+			values.Set("current_password", current)
+		}
+		request := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:7690/security/password", strings.NewReader(values.Encode()))
+		request.Host = "127.0.0.1:7690"
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Origin", "http://127.0.0.1:7690")
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		return response
+	}
+	for _, current := range []string{"", "not the current password"} {
+		if response := localChange(current); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "current password did not match") {
+			t.Fatalf("local change with current %q = %d %q", current, response.Code, response.Body.String())
+		}
+	}
+	if valid, err := auth.store.verifyPassword("correct horse battery staple"); err != nil || !valid {
+		t.Fatalf("refused local change replaced the password: valid = %v, err %v", valid, err)
+	}
+	if response := localChange("correct horse battery staple"); response.Code != http.StatusSeeOther {
+		t.Fatalf("local change with the current password = %d %q", response.Code, response.Body.String())
+	}
+	if valid, err := auth.store.verifyPassword("another strong remote password"); err != nil || !valid {
+		t.Fatalf("changed password valid = %v, err %v", valid, err)
+	}
 }

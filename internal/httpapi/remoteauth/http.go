@@ -6,6 +6,7 @@ package remoteauth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"net"
@@ -550,16 +551,25 @@ func (a *Authenticator) handlePassword(w http.ResponseWriter, r *http.Request) {
 		a.renderSecurityError(w, r, "The new passwords do not match.")
 		return
 	}
-	if IsRemoteRequest(r) {
-		valid, err := a.store.verifyPassword(r.FormValue("current_password"))
-		if err != nil {
-			httpapi.WriteHTTPError(w, "remote authentication unavailable", http.StatusServiceUnavailable)
+	// Changing a password takes the current one on every listener. The local
+	// listener is open to every agent on this machine, and the password is
+	// what confirms the operator for an action only they may take; a change
+	// without it would let any agent choose that password.
+	switch err := a.ConfirmOperator(r.FormValue("current_password")); {
+	case errors.Is(err, ErrNoPassword):
+		if IsRemoteRequest(r) {
+			httpapi.WriteHTTPError(w, "set the Nano remote password locally first", http.StatusPreconditionFailed)
 			return
 		}
-		if !valid {
-			a.renderSecurityError(w, r, "The current password did not match.")
-			return
-		}
+	case errors.Is(err, ErrWrongPassword):
+		a.renderSecurityError(w, r, "The current password did not match.")
+		return
+	case errors.As(err, new(TooManyAttemptsError)):
+		a.renderSecurityError(w, r, "Too many wrong passwords. Try again in 15 minutes.")
+		return
+	case err != nil:
+		httpapi.WriteHTTPError(w, "remote authentication unavailable", http.StatusServiceUnavailable)
+		return
 	}
 	if err := a.store.setPassword(password); err != nil {
 		a.renderSecurityError(w, r, err.Error()+".")
@@ -674,7 +684,7 @@ var remoteSecurityTemplate = template.Must(template.New("remote-security").Parse
     <h2>{{if .Configured}}Change password{{else}}Set remote password{{end}}</h2>
     <p>The password stays on this Mac as a one-way Argon2id hash. Use at least 14 characters.</p>
     <form method="post" action="/security/password" class="stack">
-      {{if .Remote}}<label for="current_password">Current password</label><input id="current_password" name="current_password" type="password" autocomplete="current-password" required>{{end}}
+      {{if .Configured}}<label for="current_password">Current password</label><input id="current_password" name="current_password" type="password" autocomplete="current-password" required>{{end}}
       <label for="password">New password</label><input id="password" name="password" type="password" minlength="14" autocomplete="new-password" required>
       <label for="confirm_password">Confirm new password</label><input id="confirm_password" name="confirm_password" type="password" minlength="14" autocomplete="new-password" required>
       <button type="submit">{{if .Configured}}Change password{{else}}Set password{{end}}</button>
