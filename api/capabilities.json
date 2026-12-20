@@ -357,6 +357,18 @@
       "path": "/api/v1/maintenance/retired-hosted-records"
     },
     {
+      "id": "threadDeletions.request",
+      "summary": "Ask for one thread to be deleted for good. Files a request with exact counts and deletes nothing; only the operator approves it, with the Nano password, on the returned approvalPage.",
+      "method": "POST",
+      "path": "/api/v1/thread-deletions"
+    },
+    {
+      "id": "threadDeletions.read",
+      "summary": "Read a thread deletion request: its status, a fresh preview while pending, and the removed counts once it ran.",
+      "method": "GET",
+      "path": "/api/v1/thread-deletions/{deletionId}"
+    },
+    {
       "id": "interactions.answer",
       "summary": "Answer one pending approval, question, or elicitation and continue the same turn operation.",
       "method": "POST",

@@ -287,3 +287,7 @@ func newThreadPinID() string {
 	}
 	return "pin_" + hex.EncodeToString(raw[:])
 }
+
+// DB is the store's own connection. The server's permanent thread deletion
+// removes a thread's pins through it.
+func (s *PinStore) DB() *sql.DB { return s.db }

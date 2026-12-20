@@ -113,7 +113,9 @@ type server struct {
 	// when the sibling SQLite file failed to open; listings then report every
 	// row unstarred and PUT /starred returns 503.
 	threadStars *sidebar.Stars
-	threadPins  *hostedmodel.PinStore
+	// threadDeletes serializes permanent thread deletions and names their record.
+	threadDeletes threadDeleter
+	threadPins    *hostedmodel.PinStore
 	// feedback keeps the operator's Feedback notes with their evidence
 	// (feedback_api.go). Nil when its SQLite file failed to open; the feedback
 	// routes then return 503.

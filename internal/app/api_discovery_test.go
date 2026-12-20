@@ -283,6 +283,8 @@ func TestOpenAPIDescribesEveryHostedThreadCapability(t *testing.T) {
 		"/api/v1/maintenance/creation-names":                          {"post"},
 		"/api/v1/maintenance/stale-prompts":                           {"post"},
 		"/api/v1/maintenance/retired-hosted-records":                  {"post"},
+		"/api/v1/thread-deletions":                                    {"post"},
+		"/api/v1/thread-deletions/{deletionId}":                       {"get"},
 	}
 	if len(document.Paths) != len(want) {
 		t.Errorf("OpenAPI paths = %d, want exactly %d agent-facing paths", len(document.Paths), len(want))

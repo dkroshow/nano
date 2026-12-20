@@ -49,6 +49,17 @@ func (s *Controller) HandleDelete(w http.ResponseWriter, r *http.Request, record
 	if !ok {
 		return
 	}
+	if status, err := s.DestroyRecord(record, actor); err != nil {
+		httpapi.WriteHTTPError(w, err.Error(), status)
+		return
+	}
+	httpapi.WriteJSON(w, map[string]any{"id": record.ID, "deleted": true})
+}
+
+// DestroyRecord closes the thread if it is live, then erases its durable
+// record and the operations it owns. On failure it also returns the HTTP
+// status that describes it.
+func (s *Controller) DestroyRecord(record ownedthreads.SessionRecord, actor string) (int, error) {
 	// Never call code that can re-enter this server while relationshipMu is held.
 	s.relationshipMu.Lock()
 	defer s.relationshipMu.Unlock()
@@ -56,23 +67,20 @@ func (s *Controller) HandleDelete(w http.ResponseWriter, r *http.Request, record
 	// live, then erase the durable record and its operations. Callers that mean
 	// "end the attachment, keep the record" use POST {threadRef}/close.
 	if err := s.closeHostedThreadForRecord(record, actor); err != nil {
-		httpapi.WriteHTTPError(w, err.Error(), http.StatusBadGateway)
-		return
+		return http.StatusBadGateway, err
 	}
 	if err := s.dropQueuedTurns(record); err != nil {
-		httpapi.WriteHTTPError(w, err.Error(), http.StatusInternalServerError)
-		return
+		return http.StatusInternalServerError, err
 	}
 	if err := s.Executions.RemoveSession(record.ID); err != nil {
-		httpapi.WriteHTTPError(w, err.Error(), http.StatusInternalServerError)
-		return
+		return http.StatusInternalServerError, err
 	}
 	if s.Metadata != nil {
 		if err := s.Metadata.Destroy(record.ID); err != nil {
 			log.Printf("destroy canonical metadata %s: %v", record.ID, err)
 		}
 	}
-	httpapi.WriteJSON(w, map[string]any{"id": record.ID, "deleted": true})
+	return http.StatusOK, nil
 }
 
 // HandleClose closes the provider attachment, settles hosted operations and

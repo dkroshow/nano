@@ -143,7 +143,9 @@ exact contract.
   threads, and reads the instruction and settings files a session loads
   (`AGENTS.md`, `CLAUDE.md`, `.claude/settings.json` and their user-level
   copies) to show them in the inspector. It never writes under those three
-  directories.
+  directories, with one exception: a permanent thread deletion that you
+  approve removes that thread's transcript files
+  ([docs/features/thread-deletion.md](docs/features/thread-deletion.md)).
 - **Reads and edits local text files.** A file reference in a transcript
   opens as a tab. Through those tabs and `/api/v1/files`, Nano reads any
   UTF-8 text file the server's user can read, by absolute path (`~` is
@@ -159,7 +161,8 @@ exact contract.
   that target is inside the session's permitted workspace and outside the
   provider directories. Files under `~/.codex`, `~/.claude` and `~/.grok`
   stay view-only on both paths. Nano never creates new files of yours and
-  never deletes any.
+  never deletes any, apart from the transcript files of a thread you approve
+  for permanent deletion.
 - **Reads your Claude login token and sends it to Anthropic.** With the
   default `-usage=true`, Nano reads the Claude Code OAuth access token from
   `~/.claude/.credentials.json` or the macOS Keychain and sends it to

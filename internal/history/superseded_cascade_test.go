@@ -218,7 +218,7 @@ func TestSupersededCollectorDisablesForeignKeysForCollectionTransaction(t *testi
 	insertCollectorProjection(t, store, sourceID, generation, "foreign-key-thread", "foreign-key-active", "active", 0)
 
 	inside := -1
-	_, eligible, err := store.supersededTx(context.Background(), oldID, func(tx *sql.Tx) (int64, error) {
+	_, eligible, err := store.supersededTx(context.Background(), supersededProjectionCandidate{id: oldID}, func(tx *sql.Tx) (int64, error) {
 		return 0, tx.QueryRowContext(context.Background(), `PRAGMA foreign_keys`).Scan(&inside)
 	})
 	if err != nil || !eligible {

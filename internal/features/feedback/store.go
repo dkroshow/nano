@@ -222,3 +222,7 @@ func (s *Store) List(threadID string, limit int) ([]Note, error) {
 	}
 	return notes, rows.Err()
 }
+
+// DB is the store's own connection. The server's permanent thread deletion
+// removes a thread's notes through it.
+func (s *Store) DB() *sql.DB { return s.db }

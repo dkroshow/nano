@@ -1417,6 +1417,40 @@
         }
       }
     },
+    "/api/v1/thread-deletions": {
+      "post": {
+        "tags": ["Maintenance"],
+        "operationId": "requestThreadDeletion",
+        "summary": "Ask for one thread to be deleted for good; the operator approves it",
+        "description": "Files a request and deletes nothing. Nano resolves the exact id (catalog thread id, native thread id or hosted thread id; no prefix, no name) to the whole conversation: its hosted records, every native id they held, and the provider's subagent sessions below it. The response counts what the deletion would remove, store by store, and lists what stays: threads it launched through Nano, forks, and the prompts and mail it sent to other threads. Only the operator can approve the request, on the page named by approvalPage, with the Nano password; no agent holds that password and there is no API call that approves. One approval covers one request. A request expires after 24 hours, and cannot be approved if the thread changed after it was filed, while it has a live session (close the thread first), or while a prompt to it is unfinished. Tell your user the approvalPage; do not ask them for the password. After a deletion Nano serves nothing of the thread; bytes of it can remain in Nano's database files until the operator compacts them (docs/features/thread-deletion.md). Responses hold ids and counts only.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {
+          "type": "object", "additionalProperties": false, "required": ["thread"],
+          "properties": {
+            "thread": {"type": "string", "description": "Exact catalog thread id, native thread id or hosted thread id."}
+          }
+        }}}},
+        "responses": {
+          "201": {"description": "The request: id, status pending, thread, requestedAt, expiresAt, approvalPage, and preview (target ids, rows by store and table, files, subagentThreads, keptThreads, keptRows, running, fingerprint)."},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "404": {"description": "No thread, and no rows of one, under that exact id."},
+          "409": {"description": "Refused: a transcript file in the thread's folder belongs to a thread that also has files in another session, so deleting it would remove that session's files."},
+          "503": {"description": "The thread catalog or hosted-thread store is not open."}
+        }
+      }
+    },
+    "/api/v1/thread-deletions/{deletionId}": {
+      "get": {
+        "tags": ["Maintenance"],
+        "operationId": "readThreadDeletion",
+        "summary": "Read one thread deletion request and its result",
+        "description": "A pending request carries a fresh preview and changedSinceRequest. A completed one carries removedRows, removedFiles, completedAt and logsNotReset. A request that stopped part-way reads interrupted; file a new request for the same thread to finish it. error is the reason the last run stopped, kept until Nano restarts.",
+        "parameters": [{"name": "deletionId", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {
+          "200": {"description": "The request."},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
     "/api/v1/turn-operations": {
       "get": {
         "tags": ["Turn operations"],

@@ -47,7 +47,14 @@ gofmt -l . && go vet ./... && go test -timeout 30m ./... && npm --prefix web tes
   failure the first cannot catch.
 - **Provider files are read-only.** Nano never writes under `~/.codex`,
   `~/.claude` or `~/.grok`; provider processes create their own sessions.
-  Keep it that way.
+  Keep it that way. The one exception is the permanent thread deletion the
+  operator approves (`docs/features/thread-deletion.md`): it removes the
+  transcript files of that one thread and nothing else there.
+- **A table that holds a thread's rows names the thread** in a column called
+  `hosted_thread_id`, `target_hosted_thread_id`, `recipient_hosted_id`,
+  `native_thread_id` or `thread_id`, or hangs off such a table by a cascading
+  foreign key. The permanent thread deletion finds a thread's rows by those
+  names (`internal/threaddelete`); rows keyed any other way stay behind.
 - **Transcripts come from the saved file.** Panes and agent reads show rows
   from the provider's own transcript file, plus unsaved live text. Nano keeps
   no copy of transcript rows in memory; do not add one.
@@ -95,4 +102,5 @@ only moving aliases, so its exact ids are listed by hand.
 - Never widen scope. Do what was asked; name anything else you noticed.
 - Never add AI attribution to commits: no `Co-authored-by`, `Generated with`
   or similar trailers, and no bot identities.
-- Never write to `~/.codex`, `~/.claude` or `~/.grok`.
+- Never write to `~/.codex`, `~/.claude` or `~/.grok`, apart from the approved
+  thread deletion named above.

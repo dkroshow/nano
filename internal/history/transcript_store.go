@@ -624,6 +624,10 @@ type supersededProjectionCandidate struct {
 	id     int64
 	items  int64
 	thread string
+	// threadDelete marks a generation of a thread the operator is deleting
+	// for good: it is collected whatever its age, and the bytes it frees are
+	// overwritten.
+	threadDelete bool
 }
 
 // CollectSupersededProjectionsBatch deletes the oldest eligible generations.
@@ -708,7 +712,7 @@ func (s *Store) collectSupersededProjection(ctx context.Context, candidate super
 		progress.Tables = append(progress.Tables, SupersededProjectionTableRows{Table: table, Rows: tableRows})
 	}
 
-	removed, eligible, err := s.supersededTx(ctx, candidate.id, func(tx *sql.Tx) (int64, error) {
+	removed, eligible, err := s.supersededTx(ctx, candidate, func(tx *sql.Tx) (int64, error) {
 		result, err := tx.ExecContext(ctx, `DELETE FROM conversation_projections WHERE id=?`, candidate.id)
 		if err != nil {
 			return 0, fmt.Errorf("collect superseded projection %d: %w", candidate.id, err)
@@ -720,7 +724,7 @@ func (s *Store) collectSupersededProjection(ctx context.Context, candidate super
 }
 
 func (s *Store) collectSupersededProjectionItemBatch(ctx context.Context, candidate supersededProjectionCandidate) (int64, bool, error) {
-	return s.supersededTx(ctx, candidate.id, func(tx *sql.Tx) (int64, error) {
+	return s.supersededTx(ctx, candidate, func(tx *sql.Tx) (int64, error) {
 		rows, err := tx.QueryContext(ctx, `SELECT item_id FROM conversation_items WHERE projection_id=? ORDER BY projected_seq LIMIT ?`, candidate.id, maxSupersededProjectionBatchItems)
 		if err != nil {
 			return 0, err
@@ -738,24 +742,27 @@ func (s *Store) collectSupersededProjectionItemBatch(ctx context.Context, candid
 			return 0, err
 		}
 		marks := strings.TrimSuffix(strings.Repeat("?,", len(itemIDs)), ",")
-		// Canonical item ids are stable across generations, so the same row
-		// usually lives on in another generation of the thread and its
-		// aliases still resolve. Collect only aliases whose
-		// canonical row exists in no other generation.
-		others, err := otherThreadProjectionIDs(ctx, tx, candidate.thread, candidate.id)
-		if err != nil {
-			return 0, err
-		}
-		aliasQuery := `DELETE FROM conversation_item_aliases WHERE thread_id=? AND canonical_item_id IN (` + marks + `)`
-		aliasArgs := append([]any{candidate.thread}, stringsToAny(itemIDs)...)
-		if len(others) > 0 {
-			otherMarks := strings.TrimSuffix(strings.Repeat("?,", len(others)), ",")
-			aliasQuery += ` AND NOT EXISTS (SELECT 1 FROM conversation_items other
+		// A deleted thread loses every alias with its thread row, counted there.
+		if !candidate.threadDelete {
+			// Canonical item ids are stable across generations, so the same row
+			// usually lives on in another generation of the thread and its
+			// aliases still resolve. Collect only aliases whose
+			// canonical row exists in no other generation.
+			others, err := otherThreadProjectionIDs(ctx, tx, candidate.thread, candidate.id)
+			if err != nil {
+				return 0, err
+			}
+			aliasQuery := `DELETE FROM conversation_item_aliases WHERE thread_id=? AND canonical_item_id IN (` + marks + `)`
+			aliasArgs := append([]any{candidate.thread}, stringsToAny(itemIDs)...)
+			if len(others) > 0 {
+				otherMarks := strings.TrimSuffix(strings.Repeat("?,", len(others)), ",")
+				aliasQuery += ` AND NOT EXISTS (SELECT 1 FROM conversation_items other
 WHERE other.projection_id IN (` + otherMarks + `) AND other.item_id=conversation_item_aliases.canonical_item_id)`
-			aliasArgs = append(aliasArgs, others...)
-		}
-		if _, err := tx.ExecContext(ctx, aliasQuery, aliasArgs...); err != nil {
-			return 0, err
+				aliasArgs = append(aliasArgs, others...)
+			}
+			if _, err := tx.ExecContext(ctx, aliasQuery, aliasArgs...); err != nil {
+				return 0, err
+			}
 		}
 		itemArgs := append([]any{candidate.id}, stringsToAny(itemIDs)...)
 		result, err := tx.ExecContext(ctx, `DELETE FROM conversation_items WHERE projection_id=? AND item_id IN (`+marks+`)`, itemArgs...)
@@ -792,7 +799,7 @@ func (s *Store) collectSupersededProjectionTableBatch(ctx context.Context, candi
 	if table == "conversation_search_documents" {
 		return s.collectSupersededProjectionSearchBatch(ctx, candidate)
 	}
-	return s.supersededTx(ctx, candidate.id, func(tx *sql.Tx) (int64, error) {
+	return s.supersededTx(ctx, candidate, func(tx *sql.Tx) (int64, error) {
 		statement := fmt.Sprintf(`DELETE FROM %s WHERE rowid IN (SELECT rowid FROM %s WHERE projection_id=? LIMIT ?)`, table, table)
 		result, err := tx.ExecContext(ctx, statement, candidate.id, maxSupersededProjectionBatchItems)
 		if err != nil {
@@ -803,7 +810,7 @@ func (s *Store) collectSupersededProjectionTableBatch(ctx context.Context, candi
 }
 
 func (s *Store) collectSupersededProjectionSearchBatch(ctx context.Context, candidate supersededProjectionCandidate) (int64, bool, error) {
-	return s.supersededTx(ctx, candidate.id, func(tx *sql.Tx) (int64, error) {
+	return s.supersededTx(ctx, candidate, func(tx *sql.Tx) (int64, error) {
 		rows, err := tx.QueryContext(ctx, `SELECT item_id FROM conversation_search_documents WHERE projection_id=? LIMIT ?`, candidate.id, maxSupersededProjectionBatchItems)
 		if err != nil {
 			return 0, err
@@ -831,55 +838,84 @@ func (s *Store) collectSupersededProjectionSearchBatch(ctx context.Context, cand
 	})
 }
 
-func (s *Store) supersededTx(ctx context.Context, projectionID int64, work func(*sql.Tx) (int64, error)) (removed int64, eligible bool, err error) {
+func (s *Store) supersededTx(ctx context.Context, candidate supersededProjectionCandidate, work func(*sql.Tx) (int64, error)) (removed int64, eligible bool, err error) {
 	release, err := s.backgroundWrite(ctx)
 	if err != nil {
 		return 0, false, err
 	}
 	defer release()
+	err = s.deletionTx(ctx, candidate.threadDelete, func(tx *sql.Tx) error {
+		if eligible, err = projectionCollectableTx(ctx, tx, candidate); err != nil || !eligible {
+			return err
+		}
+		removed, err = work(tx)
+		return err
+	})
+	if err != nil {
+		return 0, eligible, err
+	}
+	return removed, eligible, nil
+}
+
+// deletionTx runs work in one transaction on a pinned connection with foreign
+// keys off, so child rows can go in batches before their parents. With secure
+// set it also turns secure_delete on, which makes SQLite overwrite every freed
+// cell and page with zeros. The caller holds writeMu. A work error rolls the
+// transaction back.
+func (s *Store) deletionTx(ctx context.Context, secure bool, work func(*sql.Tx) error) (err error) {
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
-		return 0, false, err
+		return err
 	}
 	defer func() {
 		restoreCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		// Every Store opener enables foreign keys, so restore that shared invariant
-		// before this connection returns to its pool.
+		// Every Store opener enables foreign keys and leaves secure_delete off,
+		// so restore both before this connection returns to its pool.
 		if _, restoreErr := conn.ExecContext(restoreCtx, `PRAGMA foreign_keys=ON`); err == nil && restoreErr != nil {
-			err = fmt.Errorf("restore collection foreign keys: %w", restoreErr)
+			err = fmt.Errorf("restore deletion foreign keys: %w", restoreErr)
+		}
+		if secure {
+			if _, restoreErr := conn.ExecContext(restoreCtx, `PRAGMA secure_delete=OFF`); err == nil && restoreErr != nil {
+				err = fmt.Errorf("restore deletion secure_delete: %w", restoreErr)
+			}
 		}
 		if closeErr := conn.Close(); err == nil && closeErr != nil {
 			err = closeErr
 		}
 	}()
 	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys=OFF`); err != nil {
-		return 0, false, err
+		return err
+	}
+	if secure {
+		var on int
+		if err := conn.QueryRowContext(ctx, `PRAGMA secure_delete=ON`).Scan(&on); err != nil {
+			return fmt.Errorf("enable secure_delete: %w", err)
+		}
+		if on != 1 {
+			return fmt.Errorf("secure_delete did not turn on (value %d)", on)
+		}
 	}
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, false, err
+		return err
 	}
 	defer tx.Rollback()
-	eligible, err = supersededProjectionEligibleTx(ctx, tx, projectionID)
-	if err != nil || !eligible {
-		return 0, eligible, err
+	if err := work(tx); err != nil {
+		return err
 	}
-	removed, err = work(tx)
-	if err != nil {
-		return 0, eligible, err
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, eligible, err
-	}
-	return removed, eligible, nil
+	return tx.Commit()
 }
 
-func supersededProjectionEligibleTx(ctx context.Context, tx *sql.Tx, projectionID int64) (bool, error) {
+func projectionCollectableTx(ctx context.Context, tx *sql.Tx, candidate supersededProjectionCandidate) (bool, error) {
+	condition := supersededProjectionEligibility
+	if candidate.threadDelete {
+		condition = `older.state = '` + projectionDeleting + `'`
+	}
 	var eligible bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(
 SELECT 1 FROM conversation_projections older
-WHERE older.id=? AND `+supersededProjectionEligibility+`)`, projectionID).Scan(&eligible)
+WHERE older.id=? AND `+condition+`)`, candidate.id).Scan(&eligible)
 	return eligible, err
 }
 

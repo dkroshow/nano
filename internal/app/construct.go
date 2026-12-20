@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/dkroshow/nano/internal/threaddelete"
 	"log"
 	"os"
 	"path/filepath"
@@ -200,6 +201,8 @@ func construct(cfg config.Config) *application {
 		Registry:              sessionruntime.NewRegistry(),
 	}
 	s.deliveryExpiries = sessionruntime.NewDeliveryExpiries(deliveryExpiryWindow, s.Registry.PublishProviderRuntime)
+	s.threadDeletes.recordPath = filepath.Join(cfg.Paths.DataDir, threaddelete.RecordFileName)
+	s.threadDeletes.confirmOperator = remoteAuth.ConfirmOperator
 	s.restart = hostedmodel.NewRestartTracker(filepath.Join(cfg.Paths.DataDir, hostedmodel.RestartsFileName), buildStamp, s.browserDiagnostics.BootID(), processStarted)
 	if err := agentapi.SyncMailNotices(s.mail, s.notices); err != nil {
 		log.Fatalf("initialize mail notices: %v", err)

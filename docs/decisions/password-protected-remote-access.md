@@ -83,10 +83,21 @@ days and after 90 days absolutely. Activity refreshes the idle deadline at
 most once per day. Password changes revoke every session transactionally.
 
 The security page lists signed-in browsers and can revoke one or all of them.
-Remote password changes require the current password. Local changes rely on
-Nano's existing localhost trust boundary, but still require a loopback Host
-and exact same-origin POST so an unrelated website cannot mutate Nano through
-the operator's browser.
+Every password change requires the current password, on both listeners, and
+wrong guesses are limited the way wrong logins are. Setting the first password
+is local only and needs none. A local change also requires a loopback Host and
+exact same-origin POST so an unrelated website cannot mutate Nano through the
+operator's browser.
+
+The local listener is open to every agent on the machine, and the password
+also confirms the operator for a permanent thread deletion
+(`docs/features/thread-deletion.md`). A local change without the current
+password would let any agent choose it. This guards Nano's own interface; it
+does not stop a process that edits Nano's files directly.
+
+If the password is lost: stop Nano, move `remote-auth.sqlite` and its `-wal`
+and `-shm` files out of the data directory, start Nano and set a new password
+locally. Every browser is signed out.
 
 An authenticated remote app reads `/auth/status`, which returns only two
 booleans: whether this is the protected listener and whether the request has a

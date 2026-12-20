@@ -201,3 +201,16 @@ func (s *Stars) starredIdentities() []hostedstore.AttachmentKey {
 	}
 	return out
 }
+
+// DB is the store's own connection. The server's permanent thread deletion
+// removes a thread's star and bucket place through it, then calls Reload.
+func (s *Stars) DB() *sql.DB { return s.db }
+
+// Reload drops the cached stars after rows were removed outside this type,
+// and wakes bucket readers.
+func (s *Stars) Reload() {
+	s.mu.Lock()
+	s.loaded = false
+	s.mu.Unlock()
+	s.bucketEvents.notify()
+}
