@@ -1108,13 +1108,26 @@
     shiftDown = e.shiftKey
   }
 
+  // Measuring a smaller height means collapsing the box first. A collapse on
+  // every keystroke changes the layout under the caret, and an iPhone scrolls
+  // the page to keep the caret in view, so the page jumped while typing. Added
+  // text never needs a smaller box: collapse only when text was removed or the
+  // width changed.
+  let sizedLength = -1
+  let sizedWidth = -1
+
   function resizeTextarea() {
     if (!textareaEl) return
     const max = Math.max(48, window.innerHeight * 0.4)
-    textareaEl.style.height = 'auto'
-    const nextHeight = Math.min(textareaEl.scrollHeight, max)
-    textareaEl.style.height = String(nextHeight) + 'px'
-    textareaEl.style.overflowY = textareaEl.scrollHeight > max ? 'auto' : 'hidden'
+    const length = textareaEl.value.length
+    if (length < sizedLength || textareaEl.clientWidth !== sizedWidth) textareaEl.style.height = 'auto'
+    sizedLength = length
+    sizedWidth = textareaEl.clientWidth
+    // The box is border-box, so its height must also hold the border that
+    // scrollHeight leaves out; without it the text overflows by the border.
+    const needed = textareaEl.scrollHeight + textareaEl.offsetHeight - textareaEl.clientHeight
+    textareaEl.style.height = String(Math.min(needed, max)) + 'px'
+    textareaEl.style.overflowY = needed > max ? 'auto' : 'hidden'
   }
 
   function scheduleResize() {

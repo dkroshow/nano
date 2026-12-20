@@ -298,7 +298,9 @@ describe('touch composer', () => {
     expect(container.querySelector('.composer textarea')?.classList.contains('composer-input')).toBe(true)
   })
 
-  it('grows with multiline input and scrolls only after the standard cap', async () => {
+  // The composer is border-box: a height of scrollHeight alone left the text
+  // 2px taller than its box (seen in Chrome), so it scrolled inside the box.
+  it('grows with multiline input, holding its border, and scrolls only after the standard cap', async () => {
     app.sessions = [liveSession()]
     vi.stubGlobal('requestAnimationFrame', (callback) => {
       callback()
@@ -312,8 +314,11 @@ describe('touch composer', () => {
       get: () => measuredHeight,
     })
 
+    Object.defineProperty(textarea, 'offsetHeight', { configurable: true, get: () => 39 })
+    Object.defineProperty(textarea, 'clientHeight', { configurable: true, get: () => 37 })
+
     await fireEvent.input(textarea, { target: { value: 'first line\nsecond line' } })
-    expect(textarea.style.height).toBe('92px')
+    expect(textarea.style.height).toBe('94px')
     expect(textarea.style.overflowY).toBe('hidden')
 
     measuredHeight = window.innerHeight * 0.4 + 40
