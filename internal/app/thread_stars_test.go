@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/dkroshow/nano/internal/history"
+	"github.com/dkroshow/nano/internal/sessions"
 	"github.com/dkroshow/nano/internal/sidebar"
 	"github.com/dkroshow/nano/internal/threadindex"
 )
@@ -123,6 +124,64 @@ func TestThreadStarredEndpointNudgesOpenBrowsers(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("star write did not nudge open browsers")
+	}
+}
+
+// A new Claude thread has only a provisional handle until its first turn
+// reports the real session id, and no saved row yet. Starring it from the
+// sidebar used to 404 on the row's memory id and snap back. The star must take
+// at once, hold once the first turn names the real id, and clear when unstarred
+// from the saved row that replaces the memory row.
+func TestThreadStarredEndpointStarsHostedThreadBeforeItsFirstTurn(t *testing.T) {
+	const realNative = "6a1f0c2e-0000-4000-8000-000000000001"
+	store := openTestThreadStars(t)
+	catalog, savedID := starEndpointCatalog(t, "claude", realNative)
+	metadata, executions := newTestHostedControl(t)
+	if _, err := fixtureEnsureSessionWithIdentity(executions, "nht_new", "claude", presentationShared, "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	fresh := memorySession(t, "sess-new", "claude", "cs_0123456789abcdef", "ready", "/w/new", "claude-opus-5-5", time.Now(), func(cfg *sessions.Config) {
+		cfg.HostedThreadID = "nht_new"
+	})
+	s := testServerWithSessions(&server{
+		catalog: catalog, threadStars: store, Registry: newSessionRegistry(),
+		controlMetadata: metadata, agentExecutions: executions,
+	}, map[string]*sessions.Session{"sess-new": fresh})
+	put := func(id string, starred bool) sidebar.Thread {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/threads/"+id+"/starred", strings.NewReader(fmt.Sprintf(`{"starred":%t}`, starred)))
+		rec := httptest.NewRecorder()
+		applicationHandler(fixtureOwners(s)).ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("PUT %s starred=%t status = %d body %s", id, starred, rec.Code, rec.Body.String())
+		}
+		var row sidebar.Thread
+		if err := json.Unmarshal(rec.Body.Bytes(), &row); err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	savedRowStarred := func() bool {
+		row := sidebar.Thread{Thread: threadindex.Thread{ID: savedID, Provider: "claude", NativeID: realNative}, HostedThreadID: "nht_new"}
+		fixtureOwners(s).sidebarOwner().StarThread(&row)
+		return row.Starred
+	}
+
+	if row := put("mem_sess-new", true); !row.Starred {
+		t.Fatalf("star response = %+v", row)
+	}
+	// The first turn names the real id: the saved row now stands for the thread.
+	if err := executions.BindSession("nht_new", "sess-new", realNative, "ready", presentationShared); err != nil {
+		t.Fatal(err)
+	}
+	if !savedRowStarred() {
+		t.Fatal("star did not survive the first turn naming the real id")
+	}
+	if row := put(savedID, false); row.Starred {
+		t.Fatalf("unstar through the saved row left it starred: %+v", row)
+	}
+	if savedRowStarred() {
+		t.Fatal("unstar did not clear the star")
 	}
 }
 

@@ -110,6 +110,34 @@ func (s *Stars) IsStarred(provider, nativeID string) bool {
 	return s.cache[threadStarKey(provider, nativeID)]
 }
 
+// threadStarred reads whether a thread is pinned under its native id or under
+// its hosted id (starIdentity).
+func (s *Stars) threadStarred(provider, nativeID, hostedID string) bool {
+	return s.IsStarred(provider, nativeID) || s.IsStarred(provider, hostedID)
+}
+
+// setThreadStarred stars a thread under starIdentity. Unstarring clears both
+// ids a star of the thread may be stored under.
+func (s *Stars) setThreadStarred(thread Thread, starred bool) error {
+	if starred {
+		return s.setStarred(thread.Provider, starIdentity(thread), true)
+	}
+	cleared := false
+	for _, id := range []string{thread.NativeID, thread.HostedThreadID} {
+		if strings.TrimSpace(id) == "" {
+			continue
+		}
+		if err := s.setStarred(thread.Provider, id, false); err != nil {
+			return err
+		}
+		cleared = true
+	}
+	if !cleared {
+		return errStarIdentityMissing
+	}
+	return nil
+}
+
 // setStarred changes one operator pin and its read cache atomically.
 func (s *Stars) setStarred(provider, nativeID string, starred bool) error {
 	if s == nil {

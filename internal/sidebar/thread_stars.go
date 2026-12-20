@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	hostedstore "github.com/dkroshow/nano/internal/hosted/store"
 	"github.com/dkroshow/nano/internal/httpapi"
 	"github.com/dkroshow/nano/internal/sessions"
 	"github.com/dkroshow/nano/internal/threadindex"
@@ -17,7 +18,19 @@ func (s *Controller) StarThread(thread *Thread) {
 	if s == nil || s.threadStars == nil || thread == nil {
 		return
 	}
-	thread.Starred = s.threadStars.IsStarred(thread.Provider, thread.NativeID)
+	thread.Starred = s.threadStars.threadStarred(thread.Provider, thread.NativeID, thread.HostedThreadID)
+}
+
+// starIdentity is the id a new star is stored under: the provider-native id,
+// or, while a hosted thread has none yet, its hosted id. A fresh Claude thread
+// learns its real id only with its first turn, and its provisional handle is
+// retired then; the hosted id never changes, so the star holds across it.
+func starIdentity(thread Thread) string {
+	native := strings.TrimSpace(thread.NativeID)
+	if native != "" && !hostedstore.NativeThreadIDProvisional(thread.Provider, native) {
+		return native
+	}
+	return strings.TrimSpace(thread.HostedThreadID)
 }
 
 func (s *Controller) attachStarredOverlay(threads []Thread) {
@@ -31,7 +44,7 @@ func (s *Controller) attachStarredOnSessions(summaries []sessions.Summary) {
 		return
 	}
 	for i := range summaries {
-		summaries[i].Starred = s.threadStars.IsStarred(summaries[i].Provider, summaries[i].ThreadID)
+		summaries[i].Starred = s.threadStars.threadStarred(summaries[i].Provider, summaries[i].ThreadID, summaries[i].HostedThreadID)
 	}
 }
 
@@ -42,9 +55,11 @@ func (s *Controller) HandleThreadStarred(w http.ResponseWriter, r *http.Request,
 		httpapi.WriteError(w, http.StatusServiceUnavailable, "stars_unavailable", "Thread stars store unavailable")
 		return
 	}
-	thread, ok := s.resolveCatalogThread(w, r, rawID)
+	thread, ok := s.liveMemoryThread(rawID)
 	if !ok {
-		return
+		if thread, ok = s.resolveCatalogThread(w, r, rawID); !ok {
+			return
+		}
 	}
 	var payload struct {
 		Starred *bool `json:"starred"`
@@ -54,7 +69,10 @@ func (s *Controller) HandleThreadStarred(w http.ResponseWriter, r *http.Request,
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_starred", `Request body must be {"starred": true} or {"starred": false}`)
 		return
 	}
-	if err := s.threadStars.setStarred(thread.Provider, thread.NativeID, *payload.Starred); err != nil {
+	// The overlay names a saved row's hosted id, which a star taken before the
+	// first turn is stored under; unstarring must see it to clear that star.
+	s.AttachRuntimeOverlay(&thread)
+	if err := s.threadStars.setThreadStarred(thread, *payload.Starred); err != nil {
 		if errors.Is(err, errStarIdentityMissing) {
 			httpapi.WriteError(w, http.StatusConflict, "star_identity_missing", "Thread has no provider-native id to star yet")
 			return
@@ -62,14 +80,29 @@ func (s *Controller) HandleThreadStarred(w http.ResponseWriter, r *http.Request,
 		httpapi.WriteError(w, http.StatusInternalServerError, "star_error", "Thread star update failed")
 		return
 	}
-	s.AttachRuntimeOverlay(&thread)
 	s.StarThread(&thread)
-	sidebarCurrent := s != nil && s.applyStar(thread.Provider, thread.NativeID, *payload.Starred)
+	sidebarCurrent := s != nil && s.applyStar(thread, *payload.Starred)
 	// Open browsers on every device share this SQLite file through this
 	// Controller. Nudge them to refetch so a pin on the laptop is not stuck in
 	// the iPad's in-memory snapshot until a hard refresh.
 	s.PublishRuntimeDelta(true, sidebarCurrent)
 	threadindex.WriteCatalogJSON(w, http.StatusOK, thread)
+}
+
+// liveMemoryThread finds the live session a sidebar memory row names
+// (MemoryThreadRow): a thread with no saved row yet, which the catalog cannot
+// resolve.
+func (s *Controller) liveMemoryThread(rawID string) (Thread, bool) {
+	sessionID, ok := strings.CutPrefix(rawID, memoryThreadIDPrefix)
+	if !ok || sessionID == "" {
+		return Thread{}, false
+	}
+	for _, sess := range s.volatileSessionSummaries() {
+		if sess.ID == sessionID {
+			return MemoryThreadRow(sess), true
+		}
+	}
+	return Thread{}, false
 }
 
 // resolveCatalogThread loads the catalog row a thread route names, or writes

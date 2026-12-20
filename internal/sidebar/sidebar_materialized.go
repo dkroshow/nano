@@ -385,8 +385,10 @@ func (m *Controller) applyRuntimeDelta(delta RuntimeDelta) {
 	m.replace(all, query, active, nodes, version)
 }
 
-func (m *Controller) applyStar(provider, nativeID string, starred bool) bool {
-	if m == nil || provider == "" || nativeID == "" {
+// applyStar sets the star on the snapshot rows of one thread, matched by its
+// native id or its hosted id (starIdentity).
+func (m *Controller) applyStar(thread Thread, starred bool) bool {
+	if m == nil || thread.Provider == "" || (thread.NativeID == "" && thread.HostedThreadID == "") {
 		return false
 	}
 	m.updateMu.Lock()
@@ -402,7 +404,9 @@ func (m *Controller) applyStar(provider, nativeID string, starred bool) bool {
 	m.mu.RUnlock()
 	found := false
 	for i := range all {
-		if all[i].Provider == provider && all[i].NativeID == nativeID {
+		sameNative := thread.NativeID != "" && all[i].NativeID == thread.NativeID
+		sameHosted := thread.HostedThreadID != "" && all[i].HostedThreadID == thread.HostedThreadID
+		if all[i].Provider == thread.Provider && (sameNative || sameHosted) {
 			all[i].Starred = starred
 			found = true
 		}
