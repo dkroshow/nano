@@ -6,6 +6,7 @@
 // API still serves the id.
 
 const PINNED_CLAUDE_MODELS = [
+  { value: 'claude-opus-5-6', label: 'Opus 5.6 — claude-opus-5-6' },
   { value: 'claude-fable-5-2', label: 'Fable 5.2 — claude-fable-5-2' },
   { value: 'claude-fable-5-1', label: 'Fable 5.1 — claude-fable-5-1' },
   { value: 'claude-mythos-5-1', label: 'Mythos 5.1 — claude-mythos-5-1' },
