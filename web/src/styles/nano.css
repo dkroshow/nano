@@ -59,8 +59,9 @@ html.light .xresume-btn { color: #fff; }
 html, body, #app { height: 100%; }
 /* dvh follows the mobile URL bar as it collapses and expands, so the composer
    is not parked under it; the 100% above stays as the fallback for anything
-   that does not know the unit. */
-#app { height: 100dvh; }
+   that does not know the unit. On a touch phone --app-height is the visual
+   viewport, which also leaves out the iOS keyboard (lib/panes/viewport.svelte.js). */
+#app { height: var(--app-height, 100dvh); }
 html { color-scheme: dark; background: var(--bg); }
 body {
   background: var(--bg); color: var(--text);
