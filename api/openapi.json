@@ -1004,7 +1004,7 @@
         "tags": ["Hosted threads"],
         "operationId": "closeHostedThread",
         "summary": "Close a hosted thread, keeping its durable record",
-        "description": "Ends the attachment, settles non-terminal operations as interrupted (including on an already-detached thread), marks its attachment state finished (kept with who and when; boot and the sidebar no longer bring it back), and drops queued prompts. The durable hosted-thread record survives with status exited. Claude closure requires the shim's answer for the exact shim session: an acknowledgement, or its not-found reply that the child is already gone. Other errors, a timeout, an unreachable shim and missing identity preserve the attachment and queued prompts. No attach, replay or replacement process is started by close.",
+        "description": "Ends the attachment, settles non-terminal operations as interrupted (including on an already-detached thread), marks its attachment state finished (kept with who and when; boot and the sidebar no longer bring it back), and drops queued prompts. The durable hosted-thread record survives with status exited. Claude closure requires the shim's answer for the exact shim session: an acknowledgement, or its not-found reply that the child is already gone. Other errors, a timeout, an unreachable shim and missing identity preserve the attachment and queued prompts. No attach, replay or replacement process is started by close. A hosted id whose durable record is gone but whose attachment state is still active is finished the same way, in the caller's name; the reply then carries only its id, provider, native thread id and status exited.",
         "requestBody": {
           "required": false,
           "content": {

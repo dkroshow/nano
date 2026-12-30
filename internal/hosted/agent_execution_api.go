@@ -109,6 +109,42 @@ func (s *Controller) HandleClose(w http.ResponseWriter, r *http.Request, record 
 	httpapi.WriteJSON(w, s.Views().SessionView(record.ID))
 }
 
+// HandleCloseRef serves POST {threadRef}/close. A thread with a durable
+// record closes through HandleClose. An active attachment row named by a
+// hosted id that has no durable record is finished in the caller's name: the
+// one-time attachments.json import made such rows resumable after their
+// records were lost, and agents that list them must be able to close them.
+func (s *Controller) HandleCloseRef(w http.ResponseWriter, r *http.Request) {
+	ref := strings.TrimSpace(r.PathValue("threadRef"))
+	if s.Executions != nil && s.Attachments != nil && ref != "" {
+		if _, ok := s.ResolveHostedRecord(ref); !ok {
+			for _, attachment := range s.Attachments.Records() {
+				if attachment.HostedThreadID == ref {
+					s.closeRecordlessAttachment(w, r, attachment)
+					return
+				}
+			}
+		}
+	}
+	s.HostedOperation(s.HandleClose)(w, r)
+}
+
+func (s *Controller) closeRecordlessAttachment(w http.ResponseWriter, r *http.Request, attachment hostedstore.Attachment) {
+	actor, ok := s.closeActor(w, r)
+	if !ok {
+		return
+	}
+	s.relationshipMu.Lock()
+	err := s.closeExplicitAttachment(attachment, actor)
+	s.relationshipMu.Unlock()
+	if err != nil {
+		httpapi.WriteHTTPError(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	s.NotifyRuntime()
+	httpapi.WriteJSON(w, SessionView{ID: attachment.HostedThreadID, Provider: attachment.Provider, NativeThreadID: attachment.NativeThreadID, Status: hostedstore.StatusExited})
+}
+
 // ValidClientID reports whether a caller id is safe as one URL path segment.
 func ValidClientID(value string) bool {
 	if value == "" || len(value) > 200 {

@@ -243,7 +243,7 @@ func hostedThreadRoutes(s *server, prefix string) []applicationRoute {
 		{http.MethodPost, prefix, "hostedThreads.create", s.hostedController().HandleCreate},
 		{http.MethodGet, prefix + "/{threadRef}", "hostedThreads.read", h(s.hostedController().HandleRead)},
 		{http.MethodDelete, prefix + "/{threadRef}", "hostedThreads.delete", h(s.hostedController().HandleDelete)},
-		{http.MethodPost, prefix + "/{threadRef}/close", "hostedThreads.close", h(s.hostedController().HandleClose)},
+		{http.MethodPost, prefix + "/{threadRef}/close", "hostedThreads.close", s.hostedController().HandleCloseRef},
 		{http.MethodGet, prefix + "/{threadRef}/metadata", "hostedThreads.metadata.read", h(s.hostedViews().HandleMetadataRead)},
 		{http.MethodGet, prefix + "/{threadRef}/metadata/changes", "hostedThreads.metadata.changes", h(s.hostedViews().HandleMetadataChanges)},
 		{http.MethodGet, prefix + "/{threadRef}/metadata/events", "hostedThreads.metadata.events", h(s.hostedViews().HandleMetadataEvents)},
